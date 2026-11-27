@@ -1,0 +1,10 @@
+{
+  "id": "paseo-media-preview",
+  "name": "Media preview",
+  "description": "Play videos and preview images and HTML inline in the chat and in file tabs",
+  "$comment": "Add \"name\": \"My plugin\" to set a display name. Add \"icon\": \"assets/icon.png\" for a PNG inside the package. Add image or video paths (relative to this manifest) or HTTPS URLs to media. Include local assets in package.json files.",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.18.0"
+  }
+}
