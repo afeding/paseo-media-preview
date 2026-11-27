@@ -1,7 +1,7 @@
 import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import type { RpcInput } from "@getpaseo/plugin";
-import { defineAgentTool } from "@getpaseo/plugin/server";
+import { type AgentToolContext, defineAgentTool } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import {
   CHUNK_BYTES,
@@ -54,13 +54,39 @@ export const showMediaTool = defineAgentTool({
   async execute({ path: rawPath, title }, { agent, paseo }) {
     const filePath = path.resolve(agent.cwd, rawPath);
     const item = await describeMedia(filePath, title);
-    await paseo.agents.ref(agent.id).timeline.append({
-      type: "plugin",
-      id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      kind: MEDIA_TIMELINE_KIND,
-      version: 1,
-      data: item,
-    });
+    const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await appendCard(paseo, agent.id, id, item);
+    const pending = shownThisTurn.get(agent.id) ?? [];
+    pending.push({ id, item });
+    shownThisTurn.set(agent.id, pending);
     return { text: `Shown to the user in the chat: ${item.name} (${item.kind}).` };
   },
 });
+
+type Paseo = AgentToolContext["paseo"];
+
+/** Cards shown during the running turn, per agent. */
+const shownThisTurn = new Map<string, { id: string; item: MediaItem }[]>();
+
+function appendCard(paseo: Paseo, agentId: string, id: string, item: MediaItem) {
+  return paseo.agents.ref(agentId).timeline.append({
+    type: "plugin",
+    id,
+    kind: MEDIA_TIMELINE_KIND,
+    version: 1,
+    data: item,
+  });
+}
+
+/**
+ * When a turn ends Paseo folds everything before the final reply into the collapsed tools row,
+ * hiding the cards shown live. Append them again so they stay visible after the reply.
+ */
+export async function repostCardsAfterTurn(agentId: string, paseo: Paseo) {
+  const pending = shownThisTurn.get(agentId);
+  if (!pending?.length) return;
+  shownThisTurn.delete(agentId);
+  for (const { id, item } of pending) {
+    await appendCard(paseo, agentId, `${id}-final`, item);
+  }
+}
